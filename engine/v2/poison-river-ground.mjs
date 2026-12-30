@@ -165,9 +165,14 @@ export function paintGround(B,mesh,material,rockOnly=false,metrics=null){
 export function scatterGroundDetail(B,scene,mobile){
   const R=random(4021),tuft=[],pebble=[];
   const total=mobile?7000:18000;
-  for(let tries=0;tries<total*3&&tuft.length+pebble.length<total;tries++){
-    const x=-74+R()*148,z=-148+R()*296,y=L.terrainHeight(x,z),[dirt,gravel,rock,wet]=surfaceWeights(x,z,y);
-    if(wet||rock>.3||insideBuilding(x,z,.25)||L.inTunnelCut(x,z)||Math.abs(z-L.riverCentreZ(x))<L.riverHalfWidth(x)+.4)continue;
+  let attempts=0;
+  for(;attempts<total*3&&tuft.length+pebble.length<total;attempts++){
+    const x=-74+R()*148,z=-148+R()*296;
+    // Reject water/building/tunnel samples before the expensive terrain and
+    // material classifiers (both evaluate multi-octave noise and trail distance).
+    if(insideBuilding(x,z,.25)||L.inTunnelCut(x,z)||Math.abs(z-L.riverCentreZ(x))<L.riverHalfWidth(x)+.4)continue;
+    const y=L.terrainHeight(x,z),[dirt,gravel,rock,wet]=surfaceWeights(x,z,y);
+    if(wet||rock>.3)continue;
     if(dirt<.15&&gravel<.15&&L.fbm(x*1.3,z*1.3)>.42)tuft.push({x,y,z,s:.6+R()*.9,a:R()*6.3});
     else if((dirt>.2||gravel>.2||R()<.06)&&R()<.45)pebble.push({x,y,z,s:.4+R()*R()*1.5,a:R()*6.3});
   }
@@ -205,7 +210,7 @@ export function scatterGroundDetail(B,scene,mobile){
     return cells.size;
   };
   const grassCells=build('grass',blade,tuft),pebbleCells=build('pebbles',stone,pebble);
-  return{tufts:tuft.length,pebbles:pebble.length,grassCells,pebbleCells,detailMeshes:grassCells+pebbleCells,cellSize:mobile?45:30};
+  return{tufts:tuft.length,pebbles:pebble.length,grassCells,pebbleCells,detailMeshes:grassCells+pebbleCells,cellSize:mobile?45:30,attempts};
 }
 
 /** Подключает натуральную поверхность; без настоящего Babylon (тесты) оставляет прежние цвета. */
