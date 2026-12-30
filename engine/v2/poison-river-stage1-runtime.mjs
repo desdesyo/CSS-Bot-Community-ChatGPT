@@ -21,18 +21,65 @@ export function getStage1WaterProbe(){const x=0,z=L.riverCentreZ(0);return{x,z,y
 export function getStage1BridgeRoute(){const c=L.CROSSINGS.bridge,x=L.planToWorld(c.u,1000).x;return{from:{x,z:c.z0-2},to:{x,z:c.z1+2}};}
 export function getStage1TunnelRoute(){const c=L.CROSSINGS.tunnel,x=L.planToWorld(c.u,1000).x;return{from:{x,z:c.z0-2},to:{x,z:c.z1+2}};}
 export function findStage1Route(from,to,allow=['bridge','tunnel','cubes']){const route=T.findRoute(from,to,allow);return route?.points?.map(p=>[p.x,p.z])||null;}
+function nowMs(){return typeof performance!=='undefined'?performance.now():0;}
+
+/** Installs optional Babylon CPU/GPU counters; samples are diagnostic, not a device benchmark. */
+export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEngine?.()){
+ if(!scene||!engine||scene.metadata?.poisonRiverPerformance?.monitorInstalled)return null;
+ const state={monitorInstalled:true,samples:[],gpuTimerAvailable:false};
+ scene.metadata=scene.metadata||{};
+ let engineStats=null,sceneStats=null;
+ try{
+  if(B.EngineInstrumentation){
+   engineStats=new B.EngineInstrumentation(engine);
+   engineStats.captureGPUFrameTime=true;
+   state.gpuTimerAvailable=true;
+  }
+  if(B.SceneInstrumentation){
+   sceneStats=new B.SceneInstrumentation(scene);
+   sceneStats.captureFrameTime=true;
+   sceneStats.captureRenderTime=true;
+   sceneStats.captureActiveMeshesEvaluationTime=true;
+  }
+ }catch(error){state.instrumentationError=String(error);state.gpuTimerAvailable=false;}
+ let frameStart=0;
+ const before=scene.onBeforeRenderObservable?.add(()=>{frameStart=nowMs();});
+ const after=scene.onAfterRenderObservable?.add(()=>{
+  const meshes=scene.getActiveMeshes?.();
+  const sample={
+   cpuFrameMs:frameStart?Math.max(0,nowMs()-frameStart):null,
+   gpuFrameMs:engineStats?.gpuFrameTimeCounter?.current??null,
+   drawCalls:engineStats?.drawCallsCounter?.current??null,
+   activeMeshes:meshes?.length??null,
+   totalMeshes:scene.meshes?.length??null,
+   renderMs:sceneStats?. renderTimeCounter?.current??null,
+   activeMeshEvaluationMs:sceneStats?.activeMeshesEvaluationTimeCounter?.current??null
+  };
+  state.samples.push(sample);if(state.samples.length>120)state.samples.shift();
+  state.latest=sample;
+ });
+ state.dispose=()=>{scene.onBeforeRenderObservable?.remove(before);scene.onAfterRenderObservable?.remove(after);engineStats?.dispose?.();sceneStats?.dispose?.();state.monitorInstalled=false;};
+ scene.metadata.poisonRiverPerformance=state;
+ return state;
+}
+
 export function buildPoisonRiverStage1Map(B,scene,mobile=false){
  if(!B?.MeshBuilder||!scene)throw new TypeError('Babylon.js scene is required for Poison River Stage 1');
+ const buildStarted=nowMs(),phase={};
  const root=new B.TransformNode('poison-river-stage1-world-root',scene),firstMesh=scene.meshes.length;
- const terrain=buildTerrain(B,scene,{step:mobile?1.15:.75,margin:12}),water=buildRiver(B,scene);
- buildCrossings(B,scene);buildTactics(B,scene,{overlay:false});
- buildBuildings(B,scene,{A:L.ELEVATIONS.A,B:L.ELEVATIONS.B});
- applyNaturalGround(B,scene,terrain,mobile);
+ let t=nowMs(),terrain=buildTerrain(B,scene,{step:mobile?1.15:.75,margin:12}),water=buildRiver(B,scene);phase.terrainAndRiverMs=nowMs()-t;
+ t=nowMs();buildCrossings(B,scene);phase.crossingsMs=nowMs()-t;
+ t=nowMs();buildTactics(B,scene,{overlay:false});phase.tacticsMs=nowMs()-t;
+ t=nowMs();buildBuildings(B,scene,{A:L.ELEVATIONS.A,B:L.ELEVATIONS.B});phase.buildingsMs=nowMs()-t;
+ t=nowMs();const ground=applyNaturalGround(B,scene,terrain,mobile);phase.naturalGroundMs=nowMs()-t;
  const created=scene.meshes.slice(firstMesh),solid=/PR (?:bridge (?:rail post|upper handrail|lower handrail|longitudinal bearer|cross bearer|timber pile)|tunnel (?:side wall|portal pier)|chemical cube (?:body|corner rib|front band|rear band|left band|right band|lid)|cover |building collider )/i;
  const projectileSolid=/PR (?:bridge (?:deck plank|end threshold|rail post|upper handrail|lower handrail|longitudinal bearer|cross bearer|timber pile)|tunnel (?:walk floor|side wall|portal pier|inner concrete vault|earth-covered crown|arched portal|portal footing)|chemical cube (?:body|corner rib|front band|rear band|left band|right band|lid|filler ring|filler cap)|cover |building collider )/i;
  for(const mesh of created){mesh.parent=root;mesh.checkCollisions=solid.test(mesh.name);mesh.isPickable=mesh.checkCollisions||projectileSolid.test(mesh.name);if(mesh.isPickable)mesh.metadata={...(mesh.metadata||{}),soloProjectileBlocker:true};if(mesh!==terrain&&mesh!==water)mesh.receiveShadows=!mobile;}
- root.metadata={mapId:POISON_RIVER_STAGE1_ID,source:'claude/poison-river-build',coordinateSystem:'Babylon XYZ; author plan mapped by poison-river-layout.mjs',meshCount:created.length};
+ const enabledMeshes=created.filter(mesh=>mesh.isEnabled?.()!==false&&mesh.isVisible!==false);
+ const generation={...phase,ground,initialGenerationMs:nowMs()-buildStarted,createdMeshes:created.length,enabledMeshes:enabledMeshes.length};
+ root.metadata={mapId:POISON_RIVER_STAGE1_ID,source:'claude/poison-river-build',coordinateSystem:'Babylon XYZ; author plan mapped by poison-river-layout.mjs',meshCount:created.length,generation};
  scene.metadata=scene.metadata||{};scene.metadata.poisonRiverStage1WorldRoot=root;
  scene.metadata.poisonRiverStage1={mapId:POISON_RIVER_STAGE1_ID,meshCount:created.length,terrain:terrain.name,water:water.name,spawnAnchors:{T:getStage1Spawn('T'),CT:getStage1Spawn('CT')},objectives:{A:getStage1Objective('A'),B:getStage1Objective('B')},routes:Object.keys(T.ROUTES)};
- return {...scene.metadata.poisonRiverStage1,ready:true};
+ installPoisonRiverPerformanceMonitor(B,scene);
+ return {...scene.metadata.poisonRiverStage1,generation,ready:true};
 }
