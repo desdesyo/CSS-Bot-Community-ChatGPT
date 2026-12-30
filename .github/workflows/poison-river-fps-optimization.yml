@@ -1,0 +1,31 @@
+name: Poison River FPS optimization checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - chatgpt/poison-river-fps-optimization
+    paths:
+      - "engine/v2/poison-river-ground.mjs"
+      - "engine/v2/poison-river-ground.test.mjs"
+      - "engine/v2/poison-river-stage1-runtime.mjs"
+      - ".github/workflows/poison-river-fps-optimization.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ground-runtime-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check optimized modules
+        run: |
+          node --check engine/v2/poison-river-ground.mjs
+          node --check engine/v2/poison-river-stage1-runtime.mjs
+          node --check engine/v2/poison-river-ground.test.mjs
+      - name: Test surface classification and detail batching
+        run: node --test engine/v2/poison-river-ground.test.mjs
