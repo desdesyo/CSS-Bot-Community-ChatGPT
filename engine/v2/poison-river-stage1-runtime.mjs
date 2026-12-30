@@ -3,7 +3,7 @@ import * as L from './poison-river-layout.mjs';
 import { buildTerrain, buildRiver } from './poison-river-stage1.mjs';
 import { buildCrossings } from './poison-river-crossings.mjs';
 import { buildTactics } from './poison-river-tactics-view.mjs';
-import { applyNaturalGround } from './poison-river-ground.mjs';
+import { applyNaturalGround } from './poison-river-ground.mjs?v=chatgpt-fps-r2';
 import { buildBuildings } from './poison-river-buildings-view.mjs';
 import * as T from './poison-river-tactics.mjs';
 export const POISON_RIVER_STAGE1_ID='poison-river-stage1';
@@ -65,6 +65,7 @@ export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEn
  });
  state.dispose=()=>{scene.onBeforeRenderObservable?.remove(before);scene.onAfterRenderObservable?.remove(after);engineStats?.dispose?.();sceneStats?.dispose?.();state.monitorInstalled=false;};
  scene.metadata.poisonRiverPerformance=state;
+ if(typeof window!=='undefined')window.__SOLO_POISON_RIVER_PERF__=state;
  return state;
 }
 
