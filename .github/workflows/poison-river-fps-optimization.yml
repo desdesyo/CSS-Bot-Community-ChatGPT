@@ -9,6 +9,7 @@ on:
       - "engine/v2/poison-river-ground.mjs"
       - "engine/v2/poison-river-ground.test.mjs"
       - "engine/v2/poison-river-stage1-runtime.mjs"
+      - "engine/v2/engine.js"
       - ".github/workflows/poison-river-fps-optimization.yml"
 
 permissions:
