@@ -86,9 +86,11 @@ function stones(g,S,R,n,colour,min,max){
 export function createGroundTextures(B,scene,size=1024,metrics=null){
   const started=typeof performance!=='undefined'?performance.now():0;
   const textures=Object.fromEntries(Object.entries(PAINTERS).map(([name,paint],i)=>{
+    const paintStarted=typeof performance!=='undefined'?performance.now():0;
     const texture=new B.DynamicTexture('PR ground '+name,{width:size,height:size},scene,true);
     const g=texture.getContext();g.save();g.scale(size/1024,size/1024);paint(g,1024,random(71+i*97));g.restore();
     texture.update(false);texture.wrapU=texture.wrapV=B.Texture?.WRAP_ADDRESSMODE??1;texture.anisotropicFilteringLevel=8;
+    if(metrics){metrics.textureBreakdownMs=metrics.textureBreakdownMs||{};metrics.textureBreakdownMs[name]=(typeof performance!=='undefined'?performance.now():paintStarted)-paintStarted;}
     return[name,texture];
   }));
   if(metrics)metrics.textureGenerationMs=(typeof performance!=='undefined'?performance.now():started)-started;
