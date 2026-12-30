@@ -53,6 +53,10 @@ export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEn
    frameTimeMs:sceneStats?.frameTimeCounter?.current??null,
    activeMeshes:meshes?.length??null,
    totalMeshes:scene.meshes?.length??null,
+   fps:engine.getFps?.()??null,
+   renderWidth:engine.getRenderWidth?.()??null,
+   renderHeight:engine.getRenderHeight?.()??null,
+   hardwareScalingLevel:engine.getHardwareScalingLevel?.()??null,
    renderMs:sceneStats?.renderTimeCounter?.current??null,
    activeMeshEvaluationMs:sceneStats?.activeMeshesEvaluationTimeCounter?.current??null
   };
