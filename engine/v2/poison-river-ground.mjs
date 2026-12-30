@@ -22,8 +22,11 @@ export function surfaceWeights(x,z,y){
 function random(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296;};}
 // Рисует фигуру с переносом через края, чтобы плитка стыковалась без швов.
 function wrapped(g,size,x,y,r,draw){
-  for(const dx of [-size,0,size])for(const dy of [-size,0,size]){
-    if(x+dx+r<0||x+dx-r>size||y+dy+r<0||y+dy-r>size)continue;
+  // Most marks are far from a tile edge. Avoid the old 9-cell scan and 9
+  // save/restore pairs; only visit neighbouring tiles when the mark crosses an edge.
+  const xs=x-r<0?[-size,0]:x+r>size?[0,size]:[0];
+  const ys=y-r<0?[-size,0]:y+r>size?[0,size]:[0];
+  for(const dx of xs)for(const dy of ys){
     g.save();g.translate(x+dx,y+dy);draw();g.restore();
   }
 }
@@ -80,13 +83,16 @@ function stones(g,S,R,n,colour,min,max){
   }
 }
 
-export function createGroundTextures(B,scene,size=1024){
-  return Object.fromEntries(Object.entries(PAINTERS).map(([name,paint],i)=>{
+export function createGroundTextures(B,scene,size=1024,metrics=null){
+  const started=typeof performance!=='undefined'?performance.now():0;
+  const textures=Object.fromEntries(Object.entries(PAINTERS).map(([name,paint],i)=>{
     const texture=new B.DynamicTexture('PR ground '+name,{width:size,height:size},scene,true);
     const g=texture.getContext();g.save();g.scale(size/1024,size/1024);paint(g,1024,random(71+i*97));g.restore();
     texture.update(false);texture.wrapU=texture.wrapV=B.Texture?.WRAP_ADDRESSMODE??1;texture.anisotropicFilteringLevel=8;
     return[name,texture];
   }));
+  if(metrics)metrics.textureGenerationMs=(typeof performance!=='undefined'?performance.now():started)-started;
+  return textures;
 }
 
 const VERTEX={
@@ -147,10 +153,12 @@ export function createGroundMaterial(B,scene,textures){
 }
 
 /** Переводит меш на натуральный грунт; rockOnly — целиком камень (шапка холма). */
-export function paintGround(B,mesh,material,rockOnly=false){
+export function paintGround(B,mesh,material,rockOnly=false,metrics=null){
+  const started=typeof performance!=='undefined'?performance.now():0;
   const p=mesh.getVerticesData(B.VertexBuffer.PositionKind),splat=new Float32Array(p.length/3*4);
   for(let i=0,k=0;i<p.length;i+=3,k+=4)splat.set(rockOnly?[0,0,1,0]:surfaceWeights(p[i],p[i+2],p[i+1]),k);
   mesh.setVerticesData('splat',splat,false,4);mesh.useVertexColors=false;mesh.material=material;
+  if(metrics){metrics.paintedVertices=(metrics.paintedVertices||0)+p.length/3;metrics.paintGroundMs=(metrics.paintGroundMs||0)+(typeof performance!=='undefined'?performance.now():started)-started;}
 }
 
 /** Трава и камешки: один меш на участок, чтобы невидимые участки не рисовались. */
@@ -183,8 +191,8 @@ export function scatterGroundDetail(B,scene,mobile){
   const material=new B.StandardMaterial('PR ground detail',scene);
   material.diffuseColor=new B.Color3(1,1,1);material.specularColor=B.Color3.Black();material.emissiveColor=new B.Color3(.025,.03,.012);material.backFaceCulling=false;material.twoSidedLighting=true;
   const build=(name,shape,items)=>{
-    const cells=new Map();
-    for(const item of items){const key=Math.floor(item.x/30)+':'+Math.floor(item.z/30);(cells.get(key)||cells.set(key,[]).get(key)).push(item);}
+    const cells=new Map(),cellSize=mobile?45:30;
+    for(const item of items){const key=Math.floor(item.x/cellSize)+':'+Math.floor(item.z/cellSize);(cells.get(key)||cells.set(key,[]).get(key)).push(item);}
     for(const [key,list] of cells){
       const mesh=new B.Mesh(`PR ground ${name} ${key}`,scene),data=new B.VertexData(),{positions,indices,colors}=shape(),normals=[];
       for(let i=0;i<positions.length;i+=3)normals.push(0,1,0);
@@ -194,17 +202,25 @@ export function scatterGroundDetail(B,scene,mobile){
       mesh.material=material;mesh.isPickable=false;mesh.checkCollisions=false;
       mesh.thinInstanceSetBuffer('matrix',matrices,16,true);mesh.thinInstanceRefreshBoundingInfo(false);
     }
+    return cells.size;
   };
-  build('grass',blade,tuft);build('pebbles',stone,pebble);
-  return{tufts:tuft.length,pebbles:pebble.length};
+  const grassCells=build('grass',blade,tuft),pebbleCells=build('pebbles',stone,pebble);
+  return{tufts:tuft.length,pebbles:pebble.length,grassCells,pebbleCells,detailMeshes:grassCells+pebbleCells,cellSize:mobile?45:30};
 }
 
 /** Подключает натуральную поверхность; без настоящего Babylon (тесты) оставляет прежние цвета. */
 export function applyNaturalGround(B,scene,terrain,mobile){
   if(!B.MaterialPluginBase||!B.DynamicTexture||typeof document==='undefined')return null;
-  const material=createGroundMaterial(B,scene,createGroundTextures(B,scene,mobile?512:1024));
-  paintGround(B,terrain,material);
+  const metrics={textureSize:mobile?512:1024,paintedVertices:0};
+  const started=typeof performance!=='undefined'?performance.now():0;
+  const textures=createGroundTextures(B,scene,metrics.textureSize,metrics);
+  const material=createGroundMaterial(B,scene,textures);
+  paintGround(B,terrain,material,false,metrics);
   const cap=scene.getMeshByName('PR tunnel mountain cap');
-  if(cap)paintGround(B,cap,material,true);
-  return scatterGroundDetail(B,scene,mobile);
+  if(cap)paintGround(B,cap,material,true,metrics);
+  const scatterStarted=typeof performance!=='undefined'?performance.now():0;
+  const detail=scatterGroundDetail(B,scene,mobile);
+  metrics.scatterMs=(typeof performance!=='undefined'?performance.now():scatterStarted)-scatterStarted;
+  metrics.totalMs=(typeof performance!=='undefined'?performance.now():started)-started;
+  return{...detail,...metrics};
 }
