@@ -52,7 +52,7 @@ export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEn
    drawCalls:engineStats?.drawCallsCounter?.current??null,
    activeMeshes:meshes?.length??null,
    totalMeshes:scene.meshes?.length??null,
-   renderMs:sceneStats?. renderTimeCounter?.current??null,
+   renderMs:sceneStats?.renderTimeCounter?.current??null,
    activeMeshEvaluationMs:sceneStats?.activeMeshesEvaluationTimeCounter?.current??null
   };
   state.samples.push(sample);if(state.samples.length>120)state.samples.shift();
