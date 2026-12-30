@@ -26,14 +26,14 @@ function nowMs(){return typeof performance!=='undefined'?performance.now():0;}
 /** Installs optional Babylon CPU/GPU counters; samples are diagnostic, not a device benchmark. */
 export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEngine?.()){
  if(!scene||!engine||scene.metadata?.poisonRiverPerformance?.monitorInstalled)return null;
- const state={monitorInstalled:true,samples:[],gpuTimerAvailable:false};
+ const state={monitorInstalled:true,samples:[],gpuTimerRequested:false};
  scene.metadata=scene.metadata||{};
  let engineStats=null,sceneStats=null;
  try{
   if(B.EngineInstrumentation){
    engineStats=new B.EngineInstrumentation(engine);
    engineStats.captureGPUFrameTime=true;
-   state.gpuTimerAvailable=true;
+   state.gpuTimerRequested=true;
   }
   if(B.SceneInstrumentation){
    sceneStats=new B.SceneInstrumentation(scene);
@@ -41,15 +41,16 @@ export function installPoisonRiverPerformanceMonitor(B,scene,engine=scene?.getEn
    sceneStats.captureRenderTime=true;
    sceneStats.captureActiveMeshesEvaluationTime=true;
   }
- }catch(error){state.instrumentationError=String(error);state.gpuTimerAvailable=false;}
+ }catch(error){state.instrumentationError=String(error);state.gpuTimerRequested=false;}
  let frameStart=0;
  const before=scene.onBeforeRenderObservable?.add(()=>{frameStart=nowMs();});
  const after=scene.onAfterRenderObservable?.add(()=>{
   const meshes=scene.getActiveMeshes?.();
   const sample={
    cpuFrameMs:frameStart?Math.max(0,nowMs()-frameStart):null,
-   gpuFrameMs:engineStats?.gpuFrameTimeCounter?.current??null,
-   drawCalls:engineStats?.drawCallsCounter?.current??null,
+   gpuFrameMs:engineStats?.gpuFrameTimeCounter?.current!=null?engineStats.gpuFrameTimeCounter.current/1e6:null,
+   drawCalls:sceneStats?.drawCallsCounter?.current??null,
+   frameTimeMs:sceneStats?.frameTimeCounter?.current??null,
    activeMeshes:meshes?.length??null,
    totalMeshes:scene.meshes?.length??null,
    renderMs:sceneStats?.renderTimeCounter?.current??null,
