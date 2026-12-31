@@ -1,3 +1,8 @@
+## Poison River — current master and Claude task (2026-12-31)
+- [Current master requirements](docs/POISON_RIVER_MASTER_CURRENT_2026-12-31.md)
+- [Single active Claude task](docs/POISON_RIVER_CLAUDE_TASK_CURRENT.md)
+These replace older Poison River guides, specifications, production plans and handoffs. Do not execute historical queues or combine conflicting versions.
+
 # CSS Bot Community
 
 Community tactical AI and support systems for a Counter-Strike: Source-compatible Source engine project.

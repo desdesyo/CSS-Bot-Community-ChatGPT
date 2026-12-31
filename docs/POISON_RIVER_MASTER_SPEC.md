@@ -1,3 +1,7 @@
+> **SUPERSEDED / HISTORICAL — 31.12.2026. НЕ ИСПОЛЬЗОВАТЬ КАК АКТУАЛЬНОЕ ТЗ.**  
+> Текущий мастер: [POISON_RIVER_MASTER_CURRENT_2026-12-31.md](POISON_RIVER_MASTER_CURRENT_2026-12-31.md).  
+> Активная задача Claude: [POISON_RIVER_CLAUDE_TASK_CURRENT.md](POISON_RIVER_CLAUDE_TASK_CURRENT.md). Содержимое ниже сохранено для истории.
+>
 # POISON RIVER — авторский мастер-контракт карты
 
 **Статус:** актуальная пользовательская концепция от 7 декабря 2026 года. Она имеет приоритет над всеми прежними техническими трактовками.
